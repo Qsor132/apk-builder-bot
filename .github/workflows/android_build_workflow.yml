@@ -1,0 +1,55 @@
+name: Build Android APK with Buildozer
+
+on:
+  repository_dispatch:
+    types: [build_apk]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses-dev libncurses5-dev libncursesw5-dev libssl-dev build-essential
+          pip install --upgrade pip
+          pip install buildozer cython
+
+      - name: Prepare project from payload
+        run: |
+          # استقبال البيانات من البوت (الاسم، الأيقونة، إلخ)
+          echo "Building APK for: ${{ github.event.client_payload.app_name }}"
+          # هنا نقوم بإنشاء ملفات المشروع بناءً على البيانات المرسلة من البوت
+          mkdir -p my_app/app/src/main/res/values
+          echo "<resources><string name='app_name'>${{ github.event.client_payload.app_name }}</string></resources>" > my_app/app/src/main/res/values/strings.xml
+          # يمكن إضافة خطوات لتحميل الأيقونة من رابط يرسله البوت
+          cd my_app
+          buildozer init
+          # تعديل buildozer.spec ليتناسب مع البيانات
+          sed -i 's/^title = .*/title = ${{ github.event.client_payload.app_name }}/' buildozer.spec
+          sed -i 's/^package.name = .*/package.name = custom_app/' buildozer.spec
+
+      - name: Build with Buildozer
+        run: |
+          cd my_app
+          buildozer android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: built-apk
+          path: my_app/bin/*.apk
+
+      - name: Notify Bot (Optional)
+        run: |
+          # هنا يمكن إضافة خطوة لإرسال ملف الـ APK الناتج مرة أخرى للبوت عبر API تيليجرام
+          echo "Build completed successfully!"
+
